@@ -10,7 +10,14 @@
     ]
   },
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": false
+    }
   },
   "assets": {
     "directory": "./images",
@@ -32,5 +39,8 @@
         "CountdownState"
       ]
     }
+  ],
+  "compatibility_flags": [
+    "fetch_redirect_error"
   ]
 }

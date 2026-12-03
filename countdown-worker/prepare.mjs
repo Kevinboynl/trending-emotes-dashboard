@@ -28,8 +28,13 @@ export class CountdownState {
     const name=names.find(n=>!ids[n]);
     const state=records.get(name);
     async function api(path,opts={}) {
-      const r=await fetch("https://apis.roblox.com/assets/v1/"+path,{...opts,headers:{"x-api-key":key},redirect:"error",signal:AbortSignal.timeout(15000)});
-      if(!r.ok) {const err=Error("Roblox HTTP "+r.status+" for "+path);err.httpStatus=r.status;throw err;}
+      const r=await fetch("https://apis.roblox.com/assets/v1/"+path,{...opts,headers:{...opts.headers,"x-api-key":key},redirect:"error",signal:AbortSignal.timeout(15000)});
+      if(!r.ok) {
+        let detail="";
+        try { const data=await r.json(); const raw=data.message??data.error?.message??data.errors?.[0]?.message??""; if(typeof raw==="string") detail=raw.replaceAll(key,"[redacted]").replace(/[A-Za-z0-9_+/=.-]{50,}/g,"[redacted]").slice(0,350); } catch {}
+        const err=Error("Roblox HTTP "+r.status+" for "+path+(detail?": "+detail:""));
+        err.httpStatus=r.status;throw err;
+      }
       return r.json();
     }
     if(state?.uncertain) throw Error("Previous upload outcome unknown for "+name+"; check Creator Dashboard before retrying.");
@@ -57,12 +62,19 @@ export class CountdownState {
     const blob=await file.blob();
     const png=new Uint8Array(await blob.slice(0,8).arrayBuffer());
     if(png.join(",")!=="137,80,78,71,13,10,26,10" || blob.size>20*1024*1024) throw Error("Invalid PNG "+name);
-    const form=new FormData();
-    form.append("request",new Blob([JSON.stringify({assetType:"Image",displayName:"TRENDING EMOTES "+name.replace(".png","").replaceAll("_"," "),description:"Event countdown icon",creationContext:{creator:{groupId:"15819510"},assetPrivacy:"OpenUse"}})],{type:"application/json"}));
-    form.append("fileContent",new Blob([blob],{type:"image/png"}),name);
+    const metadata={assetType:"Image",displayName:"TRENDING EMOTES "+name.replace(".png","").replaceAll("_"," "),description:"Event countdown icon",creationContext:{creator:{groupId:"15819510"},assetPrivacy:"OpenUse"}};
+    // Match Roblox's curl example: JSON part has no filename.
+    const boundary="roblox-"+crypto.randomUUID();
+    const form=new Blob([
+      "--"+boundary+"\r\nContent-Disposition: form-data; name=\"request\"\r\nContent-Type: application/json\r\n\r\n",
+      JSON.stringify(metadata),
+      "\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"fileContent\"; filename=\""+name+"\"\r\nContent-Type: image/png\r\n\r\n",
+      blob,
+      "\r\n--"+boundary+"--\r\n"
+    ],{type:"multipart/form-data; boundary="+boundary});
     await store.put(name,{uncertain:true});
     let op;
-    try {op=await api("assets",{method:"POST",body:form});}
+    try {op=await api("assets",{method:"POST",body:form,headers:{"Content-Type":form.type}});}
     catch(e) {
       // Explicit rejection can be retried; unknown network/server outcome cannot.
       if([400,401,403,404,413,415,422,429].includes(e.httpStatus)) await store.delete(name);

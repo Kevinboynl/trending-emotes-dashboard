@@ -1,0 +1,3 @@
+# TRENDING EMOTES! countdown
+
+Separate Worker. Cloudflare Workers Builds: branch `countdown-worker`, root directory `countdown-worker`, deploy command `npx wrangler deploy`, Worker name `trending-emotes-countdown`. Add a new Roblox key as the Cloudflare runtime secret `ROBLOX_API_KEY` (never commit it). Fill all 12 approved Image asset IDs in `icon-asset-ids.json`, or set `ICON_ASSET_IDS` as a runtime JSON variable. The key must have Assets Read/Write on the place and Read on the image assets. Cron runs every minute; the schedule is 4 Dec 2026 19:00 through 5 Dec 2026 19:15 CET. No public write endpoint. Live API behavior has not been verified. See https://create.roblox.com/docs/cloud/guides/experience-icons-and-thumbnails .

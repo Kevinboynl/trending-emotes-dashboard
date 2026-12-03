@@ -155,8 +155,8 @@ try{
     });
     assert.match(growthCheck.headingFont,/Archivo/,'Growth headline font missing at '+width);
     assert.match(growthCheck.bodyFont,/Outfit/,'KVN Studios body font missing at '+width);
-    assert.equal(growthCheck.background,'#080e1c','Incorrect KVN Studios background at '+width);
-    assert.equal(growthCheck.accent,'#31aaff','Incorrect KVN Studios blue at '+width);
+    assert.equal(growthCheck.background,'#040b15','Incorrect KVN Studios background at '+width);
+    assert.equal(growthCheck.accent,'#38b6ff','Incorrect KVN Studios blue at '+width);
     assert(growthCheck.headline?.width>100&&growthCheck.headline.right<=width+2,
       'Growth heading is clipped at '+width+': '+JSON.stringify(growthCheck));
     assert(growthCheck.live?.width>120&&growthCheck.live.right<=width+2,

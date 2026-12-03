@@ -4,10 +4,10 @@ const PLACE_ID = "134944031090971";
 const EVENT = Date.parse("2026-12-05T19:00:00+01:00");
 const MIN = 60000;
 const STAGES = [
-  [1440,"24Hours.png"],[720,"12Hours.png"],[360,"6Hours.png"],
-  [300,"5Hours.png"],[240,"4Hours.png"],[180,"3Hours.png"],
-  [120,"2Hours.png"],[60,"1Hour.png"],[45,"45Mins.png"],
-  [30,"30Mins.png"],[15,"15Mins.png"],[0,"Now!.png"]
+  [1440,"24_HOURS.png"],[720,"12_HOURS.png"],[360,"6_HOURS.png"],
+  [300,"5_HOURS.png"],[240,"4_HOURS.png"],[180,"3_HOURS.png"],
+  [120,"2_HOURS.png"],[60,"1_HOUR.png"],[45,"45_MINS.png"],
+  [30,"30_MINS.png"],[15,"15_MINS.png"],[0,"NOW.png"]
 ];
 export function selectStage(now) {
   if (now < EVENT - 1440*MIN || now >= EVENT + 15*MIN) return null;
@@ -34,7 +34,7 @@ export async function syncIcon(env) {
   const current=await roblox(env,"assets/"+PLACE_ID+"?readMask=icon");
   if (current.icon===target) return {status:"unchanged",stage};
   const image=await roblox(env,"assets/"+ids[stage]);
-  if (image.assetType!=="Image" || String(image.assetId)!==ids[stage]) throw new Error("Unexpected image asset: "+stage);
+  if (!["Image","ASSET_TYPE_IMAGE"].includes(image.assetType) || String(image.assetId)!==ids[stage]) throw new Error("Unexpected image asset: "+stage);
   if (!["MODERATION_STATE_APPROVED","Approved"].includes(image.moderationResult?.moderationState)) throw new Error("Image approval not confirmed: "+stage);
   if (selectStage(Date.now())!==stage) return {status:"stage-changed",stage};
   const boundary="countdown-"+crypto.randomUUID();

@@ -16,7 +16,7 @@ const moduleNames = [
   'public-analytics.js','premium-theme.js','premium-interactions.js',
   'refinements.js','studio-upgrade.js','cinematic-v2.js','live-intelligence.js',
   'emote-pulse.js','player-goals.js','peak-hours.js','growth-brief.js',
-  'live-signal.js','activity-feed.js','growth-command-center.js','security.js'
+  'live-signal.js','activity-feed.js','growth-command-center.js','neon-theme.js','security.js'
 ];
 const nativeContext = {
   Response, Request, Headers, URL, fetch: async()=>{throw Error('Unexpected remote request in smoke test');},
@@ -53,9 +53,9 @@ for(const page of ['engagement','acquisition','retention','monetization','perfor
   assert.ok(html.includes('data-tab="'+page+'"'));
 for(const marker of ['kvn-pointer-core','kvn-sidefx','kvnCinemaReveal','kvn-refresh-data','kvn-ccu-status-line','kvn:verified-stats'])
   assert.ok(html.includes(marker),'Missing cinematic UI element '+marker);
-assert.ok(embeddedStyle.includes('--cyan:#43c4ff'),'KVN Studios cyan palette missing');
-assert.ok(embeddedStyle.includes('--bg:#080e1c'),'KVN Studios background missing');
-assert.ok(embeddedStyle.includes('--green:#31aaff'),'KVN Studios blue accent missing');
+assert.ok(embeddedStyle.includes('--cyan:#39b9ff'),'KVN Studios cyan palette missing');
+assert.ok(embeddedStyle.includes('--bg:#040b15'),'KVN Studios background missing');
+assert.ok(embeddedStyle.includes('--green:#38b6ff'),'KVN Studios blue accent missing');
 assert.ok(html.includes('family=Archivo:wght@600;700;800;900'),'KVN Studios Archivo font not loaded');
 assert.ok(html.includes('family=Outfit:wght@400;500;600;700;800;900'),'KVN Studios Outfit font not loaded');
 assert.ok(embeddedStyle.includes('.hero h1 .kvn-hero-line'),'Hero title glyph clipping guard missing');
@@ -86,8 +86,10 @@ const browserHistory=await history.json();
 assert.equal(browserHistory.storage,'browser');
 assert.equal(browserHistory.comparison.state,'d1_required');
 const checkTime=Date.now(),duration=86400000;
+let historyQueryCount=0;
 const fakeDB={
   prepare(query){
+    historyQueryCount++;
     if(query.startsWith('CREATE TABLE'))return {run:async()=>({})};
     if(query.startsWith('SELECT MIN(t)'))return {bind:()=>({all:async()=>({results:[]})})};
     if(query.startsWith('SELECT CASE WHEN t>='))return {bind:()=>({all:async()=>({results:[
@@ -105,6 +107,11 @@ assert.equal(measuredBody.comparison.state,'ready');
 assert.equal(measuredBody.comparison.metric,'sampled_average_ccu');
 assert.equal(measuredBody.comparison.current,33.6);
 assert.equal(measuredBody.comparison.previous,25.4);
+const countAfterInitial=historyQueryCount;
+const sameRange=await worker.fetch(request('/api/history?range=24h&utm_source=test'),{DB:fakeDB});
+assert.equal(sameRange.status,200);
+assert.deepEqual(await sameRange.json(),measuredBody);
+assert.equal(historyQueryCount,countAfterInitial,'Repeated range caused additional D1 queries');
 const disabled=await worker.fetch(request('/api/public-analytics'),{});
 assert.equal(disabled.status,200);
 assert.equal((await disabled.json()).state,'disabled');

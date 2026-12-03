@@ -24,12 +24,12 @@ async function roblox(env, suffix, options = {}) {
 }
 export async function syncIcon(env) {
   const stage = selectStage(Date.now());
-  if (!stage) return {status:"outside-countdown"};
   const ids = typeof env.ICON_ASSET_IDS==="string" ? JSON.parse(env.ICON_ASSET_IDS) : env.ICON_ASSET_IDS ?? defaultIds;
   if (!env.ROBLOX_API_KEY) throw new Error("Missing ROBLOX_API_KEY secret");
   for (const [,name] of STAGES) {
     if (typeof ids?.[name]!=="string" || !/^[1-9]\d*$/.test(ids[name])) throw new Error("Missing or invalid asset ID: "+name);
   }
+  if (!stage) return {status:"ready-outside-countdown", configuredIcons: STAGES.length};
   const target="assets/"+ids[stage];
   const current=await roblox(env,"assets/"+PLACE_ID+"?readMask=icon");
   if (current.icon===target) return {status:"unchanged",stage};

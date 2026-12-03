@@ -1,3 +1,4 @@
+export { CountdownState } from "./prepare.mjs";
 // TRENDING EMOTES! countdown icon worker
 import defaultIds from "./icon-asset-ids.json";
 const PLACE_ID = "134944031090971";
@@ -22,9 +23,9 @@ async function roblox(env, suffix, options = {}) {
   if (!res.ok) throw new Error("Roblox API HTTP "+res.status);
   return res.status===204 ? {} : await res.json();
 }
-export async function syncIcon(env) {
+export async function syncIcon(env, idsOverride) {
   const stage = selectStage(Date.now());
-  const ids = typeof env.ICON_ASSET_IDS==="string" ? JSON.parse(env.ICON_ASSET_IDS) : env.ICON_ASSET_IDS ?? defaultIds;
+  const ids = idsOverride ?? (typeof env.ICON_ASSET_IDS==="string" ? JSON.parse(env.ICON_ASSET_IDS) : env.ICON_ASSET_IDS ?? defaultIds);
   if (!env.ROBLOX_API_KEY) throw new Error("Missing ROBLOX_API_KEY secret");
   for (const [,name] of STAGES) {
     if (typeof ids?.[name]!=="string" || !/^[1-9]\d*$/.test(ids[name])) throw new Error("Missing or invalid asset ID: "+name);
@@ -47,7 +48,20 @@ export async function syncIcon(env) {
 }
 export default {
   async scheduled(controller,env) {
-    try { console.log(JSON.stringify(await syncIcon(env))); }
+    try {
+      if (!env.ROBLOX_API_KEY) throw Error("Missing ROBLOX_API_KEY runtime secret");
+      const configured = typeof env.ICON_ASSET_IDS==="string" ? JSON.parse(env.ICON_ASSET_IDS) : env.ICON_ASSET_IDS ?? defaultIds;
+      if (STAGES.every(([,name])=>typeof configured?.[name]==="string"&&/^[1-9]\d*$/.test(configured[name]))) {
+        console.log(JSON.stringify(await syncIcon(env,configured))); return;
+      }
+      if (!env.COUNTDOWN_STATE) throw Error("Missing COUNTDOWN_STATE binding; redeploy the Worker");
+      const state=env.COUNTDOWN_STATE.get(env.COUNTDOWN_STATE.idFromName("countdown-2026-12-05"));
+      const response=await state.fetch("https://internal/prepare");
+      const result=await response.json();
+      console.log(JSON.stringify(result));
+      if(!response.ok) throw Error(result.message||"Upload preparation failed");
+      if(result.status==="uploaded") console.log(JSON.stringify(await syncIcon(env,result.ids)));
+    }
     catch (error) { console.error(String(error.message)); throw error; }
   },
   async fetch() { return new Response("Not found",{status:404}); }

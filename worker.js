@@ -200,7 +200,29 @@ async function record(db, s) {
     ' dislikes=COALESCE(excluded.dislikes,samples.dislikes)'
   ).bind(t, s.playing, s.visits, s.favorites, s.likes, s.dislikes).run();
 }
+// History uses five-minute samples; share a snapshot across concurrent requests
+// in the same isolate, with at most four normalized range entries per database.
+const HISTORY_CACHE_TTL_MS=300000;
+const historySnapshots=new WeakMap();
 async function history(db, range) {
+  if(!db)return readHistory(db,range);
+  const selected=['1h','24h','7d','30d'].includes(range)?range:'24h';
+  let entries=historySnapshots.get(db);
+  if(!entries){entries=new Map();historySnapshots.set(db,entries);}
+  let slot=entries.get(selected);
+  if(!slot){slot={expires:0};entries.set(selected,slot);}
+  if(slot.value&&Date.now()<slot.expires)return slot.value;
+  if(!slot.pending){
+    const current=slot;
+    current.pending=readHistory(db,selected).then(value=>{
+      current.value=value;
+      current.expires=Date.now()+HISTORY_CACHE_TTL_MS;
+      return value;
+    }).finally(()=>{current.pending=null;});
+  }
+  return slot.pending;
+}
+async function readHistory(db, range) {
   if (!db) return {storage:'browser',points:[],comparison:{state:'d1_required'}};
   await ensureDB(db);
   const durations={'1h':3600000,'24h':86400000,'7d':7*86400000,'30d':30*86400000};
@@ -531,7 +553,7 @@ statsRetryButton.addEventListener('click',async()=>{
 });
 
 const LIVE_POLL_MS=20000;
-const HISTORY_POLL_MS=60000;
+const HISTORY_POLL_MS=300000;
 let liveStatsInFlight=null;
 let lastHistoryRefresh=0;
 let lastLiveCheckAt=0;

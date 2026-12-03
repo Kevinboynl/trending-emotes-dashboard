@@ -1,0 +1,54 @@
+// TRENDING EMOTES! countdown icon worker
+import defaultIds from "./icon-asset-ids.json";
+const PLACE_ID = "134944031090971";
+const EVENT = Date.parse("2026-12-05T19:00:00+01:00");
+const MIN = 60000;
+const STAGES = [
+  [1440,"24Hours.png"],[720,"12Hours.png"],[360,"6Hours.png"],
+  [300,"5Hours.png"],[240,"4Hours.png"],[180,"3Hours.png"],
+  [120,"2Hours.png"],[60,"1Hour.png"],[45,"45Mins.png"],
+  [30,"30Mins.png"],[15,"15Mins.png"],[0,"Now!.png"]
+];
+export function selectStage(now) {
+  if (now < EVENT - 1440*MIN || now >= EVENT + 15*MIN) return null;
+  return STAGES.filter(([minutes]) => now >= EVENT-minutes*MIN).at(-1)?.[1] ?? null;
+}
+async function roblox(env, suffix, options = {}) {
+  const res = await fetch("https://apis.roblox.com/assets/v1/"+suffix, {
+    ...options, redirect:"error",
+    headers:{...options.headers,"x-api-key":env.ROBLOX_API_KEY},
+    signal:AbortSignal.timeout(15000)
+  });
+  if (!res.ok) throw new Error("Roblox API HTTP "+res.status);
+  return res.status===204 ? {} : await res.json();
+}
+export async function syncIcon(env) {
+  const stage = selectStage(Date.now());
+  if (!stage) return {status:"outside-countdown"};
+  const ids = typeof env.ICON_ASSET_IDS==="string" ? JSON.parse(env.ICON_ASSET_IDS) : env.ICON_ASSET_IDS ?? defaultIds;
+  if (!env.ROBLOX_API_KEY) throw new Error("Missing ROBLOX_API_KEY secret");
+  for (const [,name] of STAGES) {
+    if (typeof ids?.[name]!=="string" || !/^[1-9]\d*$/.test(ids[name])) throw new Error("Missing or invalid asset ID: "+name);
+  }
+  const target="assets/"+ids[stage];
+  const current=await roblox(env,"assets/"+PLACE_ID+"?readMask=icon");
+  if (current.icon===target) return {status:"unchanged",stage};
+  const image=await roblox(env,"assets/"+ids[stage]);
+  if (image.assetType!=="Image" || String(image.assetId)!==ids[stage]) throw new Error("Unexpected image asset: "+stage);
+  if (!["MODERATION_STATE_APPROVED","Approved"].includes(image.moderationResult?.moderationState)) throw new Error("Image approval not confirmed: "+stage);
+  if (selectStage(Date.now())!==stage) return {status:"stage-changed",stage};
+  const boundary="countdown-"+crypto.randomUUID();
+  const body="--"+boundary+"\r\nContent-Disposition: form-data; name=\"request\"\r\nContent-Type: application/json\r\n\r\n"+JSON.stringify({assetId:PLACE_ID,icon:target})+"\r\n--"+boundary+"--\r\n";
+  const result=await roblox(env,"assets/"+PLACE_ID+"?updateMask=icon",{
+    method:"PATCH",body,headers:{"Content-Type":"multipart/form-data; boundary="+boundary}
+  });
+  if (result.error) throw new Error("Roblox update returned operation error");
+  return {status:"submitted",stage};
+}
+export default {
+  async scheduled(controller,env) {
+    try { console.log(JSON.stringify(await syncIcon(env))); }
+    catch (error) { console.error(String(error.message)); throw error; }
+  },
+  async fetch() { return new Response("Not found",{status:404}); }
+};

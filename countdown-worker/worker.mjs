@@ -2,7 +2,7 @@ export { CountdownState } from "./prepare.mjs";
 // TRENDING EMOTES! countdown icon worker
 import defaultIds from "./icon-asset-ids.json";
 const PLACE_ID = "134944031090971";
-const EVENT = Date.parse("2026-12-05T19:00:00+01:00");
+const EVENT = Date.parse("2026-12-06T19:00:00+01:00");
 const MIN = 60000;
 const STAGES = [
   [1440,"24_HOURS.png"],[720,"12_HOURS.png"],[360,"6_HOURS.png"],

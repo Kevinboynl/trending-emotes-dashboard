@@ -24,7 +24,7 @@ export class CountdownState {
     }
     const count=Object.keys(ids).length;
     if(count===names.length) return {status:"uploaded",ids,count};
-    if(Date.now()>=Date.parse("2026-12-05T19:15:00+01:00")) return {status:"event-ended",count};
+    if(Date.now()>=Date.parse("2026-12-06T19:15:00+01:00")) return {status:"event-ended",count};
     const name=names.find(n=>!ids[n]);
     const state=records.get(name);
     async function api(path,opts={}) {

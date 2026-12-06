@@ -20,8 +20,8 @@ export const growthCommandMarkup = String.raw`
       <div class="gc-live-number" id="gc-live-value">—</div>
       <p class="gc-live-detail" id="gc-live-detail">Waiting for the first verified Roblox reading.</p>
       <div class="gc-chart-head"><span>OBSERVED PLAYER HISTORY / 24H</span><span id="gc-chart-coverage">CONNECTING</span></div>
-      <svg class="gc-spark" id="gc-spark" viewBox="0 0 560 132" preserveAspectRatio="none" role="img" aria-label="Waiting for sampled Roblox player history"><line x1="0" y1="113" x2="560" y2="113" stroke="#34516c" stroke-width="1"/><line x1="0" y1="58" x2="560" y2="58" stroke="#29425a" stroke-width="1" stroke-dasharray="4 7"/><path id="gc-spark-path" d="" fill="none" stroke="#69c8ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <div class="gc-live-foot"><span>24H AGO</span><span id="gc-last-sample">AWAITING HISTORY</span><span>NOW</span></div>
+      <svg class="gc-spark" id="gc-spark" viewBox="0 0 560 132" preserveAspectRatio="none" role="img" aria-label="Waiting for sampled Roblox player history"><line x1="0" y1="113" x2="560" y2="113" stroke="#34516c" stroke-width="1"/><line x1="0" y1="58" x2="560" y2="58" stroke="#29425a" stroke-width="1" stroke-dasharray="4 7"/><g id="gc-spark-gaps"></g><path id="gc-spark-path" d="" fill="none" stroke="#69c8ff" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/><g id="gc-spark-dots"></g></svg><p class="gc-chart-note" id="gc-chart-note" role="status">Waiting for recorded history.</p>
+      <div class="gc-live-foot"><span>24H AGO</span><span id="gc-last-sample">LAST LIVE CHECK: —</span><span>NOW</span></div>
     </article>
   </div>
   <div class="gc-kpis" aria-label="Growth indicators">
@@ -92,7 +92,7 @@ body .hero,body .ticker{display:none!important}
 .gc-chart-head{display:flex;gap:9px;justify-content:space-between;align-items:center;margin-top:27px;font:800 9px/1.5 'Outfit',sans-serif;letter-spacing:.11em;color:#90b1d1}
 .gc-chart-head span:last-child{color:#6cdbb6;text-align:right}
 .gc-spark{display:block;width:100%;height:125px;margin:7px 0 0;overflow:visible}
-.gc-live-foot{display:flex;justify-content:space-between;gap:8px;color:#7693b1;font:700 9px/1.5 'Outfit',sans-serif;letter-spacing:.07em}
+.gc-chart-note{margin:5px 0 12px;color:#a6c1de;font:600 10px/1.5 Outfit,system-ui,sans-serif;letter-spacing:0}.gc-chart-note[data-missing="true"]{color:#e3ba80}.gc-chart-head span:last-child{white-space:normal}.gc-live-foot{display:flex;justify-content:space-between;gap:8px;color:#7693b1;font:700 9px/1.5 'Outfit',sans-serif;letter-spacing:.07em}
 .gc-live-foot span:nth-child(2){text-align:center;color:#a2b9d5}
 .gc-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:2px 0 25px}
 .gc-kpi{padding:22px 23px 23px;min-height:169px;background:linear-gradient(160deg,rgba(23,47,78,.92),rgba(10,28,53,.92));border:1px solid #2b4b70;border-radius:16px;min-width:0}
@@ -157,26 +157,52 @@ export const growthCommandJS = String.raw`
    const fresh=!s.stale&&age>=-30000&&age<=90000;
    el('gc-live-value').textContent=nice(s.playing);
    el('gc-live-detail').textContent=(fresh?'Verified Roblox measurement':'Previously verified measurement · not live')+' · '+dateTime(s.timestamp);
-   el('gc-last-sample').textContent='LAST CHECK '+dateTime(s.timestamp);
+   el('gc-last-sample').textContent='LAST LIVE CHECK '+dateTime(s.timestamp);
    status(fresh?'live':'stale',fresh?'LIVE ROBLOX SIGNAL':'LAST VERIFIED / NOT LIVE');
    if(fresh)lastValidStats=s;
  }
+ function chartGeometry(points,now){
+ const start=now-86400000,gapLimit=1800000;
+ const valid=[...new Map(points.filter(p=>p&&Number.isFinite(p.t)&&p.t>=start&&p.t<=now&&Number.isFinite(p.ccu)&&p.ccu>=0).map(p=>[p.t,p])).values()].sort((a,b)=>a.t-b.t);
+ const x=t=>12+(t-start)/86400000*536;
+ const vals=valid.map(p=>p.ccu),min=vals.length?Math.min(...vals):0,max=vals.length?Math.max(...vals):0;
+ const y=v=>max===min?65.5:113-(v-min)/(max-min)*95;
+ const segments=[],gaps=[];
+ let prev=start;
+ for(const p of valid){
+   if(p.t-prev>gapLimit)gaps.push([prev,p.t]);
+   if(!segments.length||p.t-prev>gapLimit)segments.push([]);
+   segments[segments.length-1].push(p);
+   prev=p.t;
+ }
+ if(now-prev>gapLimit)gaps.push([prev,now]);
+ const d=segments.filter(seg=>seg.length>1).map(seg=>seg.map((p,i)=>(i?'L':'M')+x(p.t).toFixed(2)+' '+y(p.ccu).toFixed(2)).join(' ')).join(' ');
+ const dots=segments.filter(seg=>seg.length===1).map(seg=>[x(seg[0].t),y(seg[0].ccu)]);
+ if(valid.length&&segments[segments.length-1].length>1)dots.push([x(valid[valid.length-1].t),y(valid[valid.length-1].ccu)]);
+ return {valid,d,dots,gaps:gaps.map(([a,b])=>[x(a),x(b)-x(a)])};
+}
  function drawSpark(points){
-   const valid=points.filter(p=>p&&Number.isFinite(p.t)&&Number.isFinite(p.ccu)&&p.ccu>=0).sort((a,b)=>a.t-b.t);
-   const path=el('gc-spark-path');
-   if(valid.length<2){path.setAttribute('d','');el('gc-spark').setAttribute('aria-label','Not enough observed history for a player chart');return;}
-   const first=valid[0].t,last=valid[valid.length-1].t;
-   const vals=valid.map(p=>p.ccu),min=Math.min(...vals),max=Math.max(...vals),range=Math.max(1,max-min);
-   const x=t=>12+(t-first)/Math.max(1,last-first)*536;
-   const y=v=>113-(v-min)/range*95;
-   let cmd='';
-   for(let i=0;i<valid.length;i++){
-     const p=valid[i],gap=i>0?p.t-valid[i-1].t:0;
-     const verb=(i===0||gap>1800000)?'M':'L';
-     cmd+=verb+x(p.t).toFixed(1)+' '+y(p.ccu).toFixed(1)+' ';
+   const model=chartGeometry(points,Date.now());
+   const path=el('gc-spark-path'),svg=el('gc-spark'),gapGroup=el('gc-spark-gaps'),dotGroup=el('gc-spark-dots');
+   path.setAttribute('d',model.d);
+   gapGroup.replaceChildren();dotGroup.replaceChildren();
+   const add=(parent,tag,attributes)=>{
+     const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+     Object.entries(attributes).forEach(([key,value])=>node.setAttribute(key,String(value)));
+     parent.append(node);return node;
+   };
+   for(const [x,width] of model.gaps){
+     add(gapGroup,'rect',{x,y:17,width:Math.max(0,width),height:96,rx:2,fill:'#e5b16b',opacity:.075});
+     add(gapGroup,'line',{x1:x,x2:x+width,y1:113,y2:113,stroke:'#e5b16b','stroke-width':1.5,'stroke-dasharray':'4 5',opacity:.7});
    }
-   path.setAttribute('d',cmd.trim());
-   el('gc-spark').setAttribute('aria-label',valid.length+' observed concurrent-player measurements from '+dateTime(first)+' to '+dateTime(last)+'. Gaps longer than 30 minutes are not connected.');
+   for(const [cx,cy] of model.dots)add(dotGroup,'circle',{cx,cy,r:3.3,fill:'#a2e3ff',stroke:'#0b2038','stroke-width':1.3});
+   const count=model.valid.length;
+   const note=el('gc-chart-note');
+   note.dataset.missing=String(!count||model.gaps.length>0);
+   note.textContent=!count?'No recorded measurements in this window.':model.gaps.length?'Shaded areas: missing history, not zero players. Last recorded '+dateTime(model.valid[count-1].t)+'.':'Last recorded '+dateTime(model.valid[count-1].t)+' · verified history.';
+   if(historyProblem)note.textContent+=' Refresh delayed.';
+   el('gc-chart-coverage').textContent=count?nice(count)+' RECORDED POINT'+(count===1?'':'S'):'NO RECORDED HISTORY';
+   svg.setAttribute('aria-label',count+' recorded player-history points in the past 24 hours. '+note.textContent);
  }
  function setPriorities(rows){
    const box=el('gc-priorities-list');
@@ -197,9 +223,7 @@ export const growthCommandJS = String.raw`
  }
  function renderHistory(){
    const body=historyPayload,pts=Array.isArray(body?.points)?body.points.filter(p=>p&&Number.isFinite(p.t)).sort((a,b)=>a.t-b.t):[];
-   if(body?.storage==='cloud'&&pts.length>=2)drawSpark(pts);
-   else drawSpark([]);
-   el('gc-chart-coverage').textContent=body?.storage==='cloud'&&pts.length>=2?nice(pts.length)+' RECORDED POINTS':'NOT ENOUGH HISTORY';
+   drawSpark(body?.storage==='cloud'?pts:[]);
    const trustworthy=body?.storage==='cloud'&&body.comparison?.state==='ready'
      &&body.comparison.metric==='sampled_average_ccu'
      &&body.comparison.range==='24h'
